@@ -3,10 +3,9 @@ import sys
 import requests
 from playwright.sync_api import sync_playwright
 
-BOOKING_URL        = os.environ.get("BOOKING_URL", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID   = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-POPUP_NAME         = os.environ.get("POPUP_NAME", "팝업").strip()
+RAW_URLS           = os.environ.get("BOOKING_URLS", "").strip()
 
 SOLD_OUT_WORDS = ["마감", "품절", "매진", "예약마감", "대기", "불가", "종료"]
 
@@ -19,16 +18,25 @@ def send_telegram(text):
         print(f"[!] 텔레그램 전송 실패: {e}")
 
 
-def check(page):
-    page.goto(BOOKING_URL, wait_until="networkidle", timeout=60000)
+def parse_urls(raw):
+    items = []
+    for chunk in raw.replace(",", "\n").splitlines():
+        u = chunk.strip()
+        if u.startswith("http"):
+            items.append(u)
+    return items
+
+
+def check_one(page, url):
+    page.goto(url, wait_until="networkidle", timeout=60000)
     page.wait_for_timeout(4000)
     try:
         body_text = page.inner_text("body")
     except Exception:
         body_text = ""
     print("-" * 40)
-    print("[진단] 페이지에서 읽힌 텍스트 (앞 1500자):")
-    print(body_text[:1500])
+    print(f"[진단] {url}")
+    print(body_text[:800])
     print("-" * 40)
 
     available, seen = [], set()
@@ -63,13 +71,17 @@ def check(page):
 
     if available:
         return True, available
-    return False, body_text[:200]
+    return False, None
 
 
 def main():
-    if not (BOOKING_URL and TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        print("[!] 설정값이 비어 있습니다. Secrets/Variables 확인하세요.")
+    urls = parse_urls(RAW_URLS)
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID and urls):
+        print("[!] 설정값이 비어 있습니다.")
+        print(f"    URL 개수: {len(urls)}")
         sys.exit(1)
+
+    print(f"감시할 팝업 {len(urls)}개")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -78,18 +90,23 @@ def main():
             locale="ko-KR",
         )
         page = ctx.new_page()
-        try:
-            ok, info = check(page)
-        except Exception as e:
-            print(f"확인 중 오류: {e}")
-            return
 
-    if ok:
-        slots = "\n".join(f"  - {s}" for s in info[:10])
-        print(f"[OK] 예약 가능 발견: {info}")
-        send_telegram(f"🎉 '{POPUP_NAME}' 자리 떴어요!\n\n{slots}\n\n👉 빨리 예약: {BOOKING_URL}")
-    else:
-        print("... 아직 마감 (가능한 자리 없음)")
+        for i, url in enumerate(urls, 1):
+            name = f"{i}번 팝업"
+            try:
+                ok, slots = check_one(page, url)
+            except Exception as e:
+                print(f"[{name}] 확인 중 오류: {e}")
+                continue
+
+            if ok:
+                slot_text = "\n".join(f"  - {s}" for s in slots[:10])
+                print(f"[OK] {name} 예약 가능: {slots}")
+                send_telegram(f"🎉 '{name}' 자리 떴어요!\n\n{slot_text}\n\n👉 빨리 예약: {url}")
+            else:
+                print(f"... {name} 아직 마감")
+
+            page.wait_for_timeout(3000)
 
 
 if __name__ == "__main__":
