@@ -1,0 +1,32 @@
+name: Popup Cancellation Alert
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 코드 가져오기
+        uses: actions/checkout@v4
+
+      - name: 파이썬 설치
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 라이브러리 설치
+        run: |
+          pip install playwright requests
+          playwright install --with-deps chromium
+
+      - name: 빈자리 확인
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
+          BOOKING_URL: ${{ vars.BOOKING_URL }}
+          POPUP_NAME:  ${{ vars.POPUP_NAME }}
+        run: python popup_check_once.py
