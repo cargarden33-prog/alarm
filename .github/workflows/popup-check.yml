@@ -27,6 +27,6 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID:   ${{ secrets.TELEGRAM_CHAT_ID }}
-          BOOKING_URL: ${{ vars.BOOKING_URL }}
-          POPUP_NAME:  ${{ vars.POPUP_NAME }}
+          BOOKING_URLS: ${{ vars.BOOKING_URLS }}
+          POPUP_NAME:   ${{ vars.POPUP_NAME }}
         run: python popup_check_once.py
